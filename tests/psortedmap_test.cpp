@@ -117,6 +117,17 @@ RC_GTEST_PROP(SortedMap, check, (SortedMap<int, int> smap)) {
 	RC_ASSERT(check(smap) == tomap(smap));
 }
 
+RC_GTEST_PROP(SortedMap, fromlist, (std::vector<std::pair<Small<int>, int>> smalls)) {
+	std::vector<std::pair<int, int>> elems;
+	for(auto elem : smalls)
+		elems.push_back(std::make_pair(elem.first.value, elem.second));
+	auto smap = SortedMap<int, int>(elems.begin(), elems.end(),
+		[](auto k, auto x, auto y) { return x + y; });
+	std::map<int, int> dmap;
+	for(auto [k, v] : elems) dmap[k] += v;
+	RC_ASSERT(check(smap) == dmap);
+}
+
 RC_GTEST_PROP(SortedMap, empty, (SortedMap<int, int> smap)) {
 	auto elems = tomap(smap);
 	RC_ASSERT((bool)smap == (bool)elems.size());

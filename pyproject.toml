@@ -34,6 +34,7 @@ test = [
 	"pyrsistent",
 	"lenses",
 	"pytest",
+	"pytest-check",
 	"hypothesis",
 ]
 docs = [
@@ -55,7 +56,7 @@ Issues = "https://github.com/mingmingrr/pyrsistent-extras/issues"
 [tool.scikit-build]
 minimum-version = "0.4"
 build-dir = "build/{wheel_tag}"
-wheel.py-api = "cp312"
+# wheel.py-api = "cp312"
 
 [tool.mypy]
 

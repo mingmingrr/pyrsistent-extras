@@ -41,11 +41,11 @@ RC_GTEST_PROP(Utility, ordered, (int x, int y)) {
 	RC_ASSERT(c.value >= d.value);
 }
 
-RC_GTEST_PROP(Utility, ShowIterator, (std::vector<int> xs)) {
+RC_GTEST_PROP(Utility, SepByIterator, (std::vector<int> xs)) {
 	std::ostringstream out1, out2;
-	out1 << pyr::ShowIterator(xs.begin(), xs.end(), "[", "]", ", ");
+	out1 << pyr::SepByIterator(xs.begin(), xs.end(), ", ");
 	rc::show(xs, out2);
-	RC_ASSERT(out1.str() == out2.str());
+	RC_ASSERT("[" + out1.str() + "]" == out2.str());
 }
 
 RC_GTEST_PROP(Utility, equal_iterator, (std::vector<int> xs, std::vector<int> ys)) {
