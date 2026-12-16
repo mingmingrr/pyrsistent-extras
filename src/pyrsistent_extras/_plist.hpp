@@ -55,12 +55,12 @@ struct List {
 		{ return !(bool)this->list; }
 
 	inline constexpr const Value& head() const {
-		if(!this->list) [[unlikely]] throw std::logic_error("empty list");
+		if(!this->list) throw std::logic_error("empty list");
 		return this->list->head;
 	}
 
 	inline constexpr const List& tail() const {
-		if(!this->list) [[unlikely]] throw std::logic_error("empty list");
+		if(!this->list) throw std::logic_error("empty list");
 		return this->list->tail;
 	}
 

@@ -28,11 +28,11 @@ namespace pyr_nb = pyrsistent::nanobind;
 
 using Sequence = pyr::Sequence<nb::object>;
 
-struct Evolver { Sequence seq; };
+struct SequenceEvolver { Sequence seq; };
 
 NB_MODULE(_psequence, mod) {
 	mod.attr("T") = nb::type_var("T");
-	mod.attr("IndexLike") = "typing.Union[int,slice]";
+	mod.attr("IndexLike") = "typing.Union[int, slice]";
 
 	auto cls = nb::class_<Sequence>(mod, "PSequence", nb::is_generic(), R"(
 		Persistent sequence
@@ -88,7 +88,7 @@ NB_MODULE(_psequence, mod) {
 		psequence([3, 1, 2])
 		>>> seq1.set(1, 99)
 		psequence([1, 99, 3])
-	)", nb::sig("class PSequence(collections.abc.Sequence[T], collections.abc.Hashable)"));
+	)", nb::sig("class PSequence(typing.Sequence[T], collections.abc.Hashable)"));
 	cls.def(nb::init<>());
 
 	cls.def("__eq__", &Sequence::template operator == <pyr_nb::object_view>, R"(
@@ -100,6 +100,8 @@ NB_MODULE(_psequence, mod) {
 		True
 		>>> psequence([1,2,3]) == psequence([2,3,4])
 		False
+		>>> psequence([1,2,3]) == [1,2,3]
+		True
 	)");
 	cls.def("__ne__", &Sequence::template operator != <pyr_nb::object_view>, R"(
 		Return self != other
@@ -110,6 +112,8 @@ NB_MODULE(_psequence, mod) {
 		False
 		>>> psequence([1,2,3]) != psequence([2,3,4])
 		True
+		>>> psequence([1,2,3]) != [1,2,3]
+		False
 	)");
 	cls.def("__lt__", &Sequence::template operator <  <pyr_nb::object_view>, R"(
 		Return self < other
@@ -121,6 +125,8 @@ NB_MODULE(_psequence, mod) {
 		>>> psequence([1,2,3]) < psequence([2,3,4])
 		True
 		>>> psequence([1,2,3]) < psequence([0,1,2])
+		False
+		>>> psequence([1,2,3]) < [1,2,3]
 		False
 	)");
 	cls.def("__gt__", &Sequence::template operator >  <pyr_nb::object_view>, R"(
@@ -134,6 +140,8 @@ NB_MODULE(_psequence, mod) {
 		False
 		>>> psequence([1,2,3]) > psequence([0,1,2])
 		True
+		>>> psequence([1,2,3]) > [1,2,3]
+		False
 	)");
 	cls.def("__le__", &Sequence::template operator <= <pyr_nb::object_view>, R"(
 		Return self <= other
@@ -146,6 +154,8 @@ NB_MODULE(_psequence, mod) {
 		True
 		>>> psequence([1,2,3]) <= psequence([0,1,2])
 		False
+		>>> psequence([1,2,3]) <= [1,2,3]
+		True
 	)");
 	cls.def("__ge__", &Sequence::template operator >= <pyr_nb::object_view>, R"(
 		Return self >= other
@@ -157,6 +167,8 @@ NB_MODULE(_psequence, mod) {
 		>>> psequence([1,2,3]) >= psequence([2,3,4])
 		False
 		>>> psequence([1,2,3]) >= psequence([0,1,2])
+		True
+		>>> psequence([1,2,3]) >= [1,2,3]
 		True
 	)");
 
@@ -175,7 +187,7 @@ NB_MODULE(_psequence, mod) {
 		psequence([1, 2, 3, 4])
 		>>> psequence([1,2]) + [3,4]
 		psequence([1, 2, 3, 4])
-	)", nb::sig("def extendright(self, values: collections.abc.Iterable[T]) -> PSequence[T]"));
+	)", nb::sig("def extendright(self, values: typing.Iterable[T]) -> PSequence[T]"));
 
 	cls.def("extendleft", [mod](const Sequence& xs, const nb::object ys) {
 		return nb::cast<Sequence>(mod.attr("psequence")(ys)).append(xs);
@@ -188,19 +200,19 @@ NB_MODULE(_psequence, mod) {
 
 		>>> psequence([1,2]).extendleft([3,4])
 		psequence([3, 4, 1, 2])
-	)", nb::sig("def extendleft(self, values: collections.abc.Iterable[T]) -> PSequence[T]"));
+	)", nb::sig("def extendleft(self, values: typing.Iterable[T]) -> PSequence[T]"));
 
 	cls.def("extend", [](nb::object seq, nb::args args, nb::kwargs kwargs) {
 		return seq.attr("extendright")(*args, **kwargs);
-	}, nb::sig("def extend(self, values: collections.abc.Iterable[T]) -> PSequence[T]"),
+	}, nb::sig("def extend(self, values: typing.Iterable[T]) -> PSequence[T]"),
 		"Alias for :meth:`extendright`");
 	cls.def("__add__", [](nb::object seq, nb::args args, nb::kwargs kwargs) {
 		return seq.attr("extendright")(*args, **kwargs);
-	}, nb::sig("def __add__(self, values: collections.abc.Iterable[T]) -> PSequence[T]"),
+	}, nb::sig("def __add__(self, values: typing.Iterable[T]) -> PSequence[T]"),
 		"Alias for :meth:`extendright`");
 	cls.def("__radd__", [](nb::object seq, nb::args args, nb::kwargs kwargs) {
 		return seq.attr("extendleft")(*args, **kwargs);
-	}, nb::sig("def __radd__(self, values: collections.abc.Iterable[T]) -> PSequence[T]"),
+	}, nb::sig("def __radd__(self, values: typing.Iterable[T]) -> PSequence[T]"),
 		"Alias for :meth:`extendleft`");
 
 	cls.def("index", [](Sequence seq, nb::object value,
@@ -266,7 +278,6 @@ NB_MODULE(_psequence, mod) {
 		return seq.set(pyr::adjust_index<Py_ssize_t>(seq.size(), index), value);
 	}, nb::sig("def set(self, index: int, value: T) -> PSequence[T]"));
 	cls.def("set", [mod](const Sequence& seq, const nb::slice& slice, const nb::object& values) {
-		static const char errmsg[] = "assigning an incorrectly sized sequence to a slice";
 		auto [start, stop, step, count] = slice.compute(seq.size());
 		if(step == 1) return seq.set(start, stop,
 			nb::cast<Sequence>(mod.attr("psequence")(values)));
@@ -291,7 +302,7 @@ NB_MODULE(_psequence, mod) {
 		Traceback (most recent call last):
 		...
 		IndexError: ...
-	)", nb::sig("def set(self, index: slice, value: collections.abc.Iterable[T]) -> PSequence[T]"));
+	)", nb::sig("def set(self, index: slice, value: typing.Iterable[T]) -> PSequence[T]"));
 
 	cls.def("mset", [](Sequence seq, nb::args args) {
 		for(auto arg = args.begin(); !(arg == args.end()); ++arg) {
@@ -483,14 +494,11 @@ NB_MODULE(_psequence, mod) {
 		psequence([1, 2, 3, 4])
 	)");
 
-	// cls.def("__repr__", [](const Sequence& seq) {
-		// return seq.pretty();
-	// });
 	cls.def("__repr__", [](const Sequence& seq) {
 		std::ostringstream out;
 		using Iter = pyr_nb::repr_iterator<typename Sequence::iterator>;
-		out << pyr::ShowIterator
-			(Iter(seq.begin()), Iter(seq.end()), "psequence([", "])", ", ");
+		out << "psequence([" << pyr::SepByIterator(
+			Iter(seq.begin()), Iter(seq.end()), ", ") << "])";
 		return out.str();
 	});
 
@@ -749,18 +757,12 @@ NB_MODULE(_psequence, mod) {
 	)", nb::sig("def __hash__(self) -> int"));
 
 	auto abc = nb::module_::import_("collections.abc");
-
-	cls.def("count", [=](nb::object seq, nb::object value) {
-		return abc.attr("Sequence").attr("count")(seq, value);
-	}, nb::sig("def count(self, value:T) -> int"));
-	cls.def("__contains__", [=](nb::object seq, nb::object value) {
-		return abc.attr("Sequence").attr("__contains__")(seq, value);
-	}, nb::sig("def __contains__(self, value:T) -> bool"));
-
 	abc.attr("Sequence").attr("register")(cls);
 	abc.attr("Hashable").attr("register")(cls);
+	cls.attr("count") = abc.attr("Sequence").attr("count");
+	cls.attr("__contains__") = abc.attr("Sequence").attr("__contains__");
 
-	auto evo = nb::class_<Evolver>(mod, "PSequenceEvolver", nb::is_generic(), R"(
+	auto evo = nb::class_<SequenceEvolver>(mod, "PSequenceEvolver", nb::is_generic(), R"(
 		Evolver for :class:`PSequence`
 
 		The evolver acts as a mutable view of the sequence with "transaction
@@ -815,7 +817,7 @@ NB_MODULE(_psequence, mod) {
 		psequence([1, 2, 0, 4]).evolver()
 	)", nb::sig("class PSequenceEvolver(collections.abc.MutableSequence[T])"));
 
-	evo.def("persistent", [](const Evolver& evo) { return evo.seq; }, R"(
+	evo.def("persistent", [](const SequenceEvolver& evo) { return evo.seq; }, R"(
 		Extract the sequence from the evolver
 
 		:math:`O(1)`
@@ -825,7 +827,7 @@ NB_MODULE(_psequence, mod) {
 		psequence([1, 2, 3, 4])
 	)", nb::sig("def persistent(self) -> PSequence[T]"));
 
-	cls.def("evolver", [](const Sequence& seq) { return Evolver{seq}; }, R"(
+	cls.def("evolver", [](const Sequence& seq) { return SequenceEvolver{seq}; }, R"(
 		Create a :class:`PSequenceEvolver`
 
 		:math:`O(1)`
@@ -837,7 +839,7 @@ NB_MODULE(_psequence, mod) {
 	}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Mutable version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			evo.seq = nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs));
 			return evo;
 		}, doc.c_str(), nb::sig(sig.c_str()));
@@ -849,7 +851,7 @@ NB_MODULE(_psequence, mod) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Mutable version of", [](std::string str)
 			{ return std::regex_replace(str, std::regex("\\s*->\\s*.*"), " -> None"); });
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			evo.seq = nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs));
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
@@ -859,7 +861,7 @@ NB_MODULE(_psequence, mod) {
 	}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, source, evo, target, "Mutable version of", std::nullopt);
-		evo.def(target, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(target, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			evo.seq = nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs));
 			return evo;
 		}, doc.c_str(), nb::sig(sig.c_str()));
@@ -872,27 +874,33 @@ NB_MODULE(_psequence, mod) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, source, evo, target, "Mutable version of", [](std::string str)
 			{ return std::regex_replace(str, std::regex("\\s*->\\s*.*"), " -> None"); });
-		evo.def(target, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(target, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			evo.seq = nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs));
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {
 		"__eq__", "__ne__", "__lt__", "__gt__", "__le__", "__ge__",
-		"index", "__iter__", "__reversed__", "__getstate__", "count", "tolist",
-		"totuple", "__hash__", "__len__", "__getitem__", "__contains__",
+		"index", "__iter__", "__reversed__", "__getstate__", "tolist", // "count", 
+		"totuple", "__hash__", "__len__", "__getitem__", // "__contains__",
 	}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Alias of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			return func(nb::cast(evo.seq), *args, **kwargs);
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
+	// evo.def("__getitem__", [func=cls.attr("__func__")]
+	// (Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		// return func(evo.seq, *args, **kwargs);
+	// }, nb::sig("def __getitem__(self, index: int) -> T"),
+		// nb::sig("def __getitem__(self, index: slice) -> PSequence[T]"));
+
 	for(auto name: {"left", "right"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Alias", "(self) -> T");
-		evo.def_prop_ro(name, [name](Evolver& evo) {
+		evo.def_prop_ro(name, [name](SequenceEvolver& evo) {
 			return (nb::object)nb::cast(evo.seq).attr(name);
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
@@ -900,8 +908,8 @@ NB_MODULE(_psequence, mod) {
 	for(auto name: {"__setstate__"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [mod](Evolver& evo, nb::object xs) {
-			new (&evo) Evolver{Sequence(
+		evo.def(name, [mod](SequenceEvolver& evo, nb::object xs) {
+			new (&evo) SequenceEvolver{Sequence(
 				nb::cast<Sequence>(mod.attr("psequence")(xs)))};
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
@@ -909,15 +917,15 @@ NB_MODULE(_psequence, mod) {
 	for(auto name: {"__add__", "__radd__", "__mul__", "__rmul__"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
-			return Evolver{nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs))};
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
+			return SequenceEvolver{nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs))};
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {"__repr__", "__str__"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Alias of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo) {
+		evo.def(name, [func=func](SequenceEvolver& evo) {
 			return func(nb::cast(evo.seq)) + nb::str(".evolver()");
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
@@ -925,54 +933,54 @@ NB_MODULE(_psequence, mod) {
 	for(auto name: {"splitat"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			nb::object xs = func(nb::cast(evo.seq), *args, **kwargs);
-			return nb::make_tuple(Evolver{nb::cast<Sequence>(xs[0])},
-				Evolver{nb::cast<Sequence>(xs[1])});
+			return nb::make_tuple(SequenceEvolver{nb::cast<Sequence>(xs[0])},
+				SequenceEvolver{nb::cast<Sequence>(xs[1])});
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {"chunksof"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args, nb::kwargs kwargs) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args, nb::kwargs kwargs) {
 			Sequence seq = nb::cast<Sequence>(func(nb::cast(evo.seq), *args, **kwargs));
 			std::function<nb::object(nb::object)> tf = [](nb::object seq)
-				{ return nb::cast(Evolver{nb::cast<Sequence>(seq)}); };
-			return Evolver{seq.transform(tf)};
+				{ return nb::cast(SequenceEvolver{nb::cast<Sequence>(seq)}); };
+			return SequenceEvolver{seq.transform(tf)};
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {"viewleft"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo) {
+		evo.def(name, [func=func](SequenceEvolver& evo) {
 			nb::object view = func(nb::cast(evo.seq));
-			return std::make_pair(nb::cast(view[0]), Evolver{nb::cast<Sequence>(view[1])});
+			return std::make_pair(nb::cast(view[0]), SequenceEvolver{nb::cast<Sequence>(view[1])});
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {"viewright"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo) {
+		evo.def(name, [func=func](SequenceEvolver& evo) {
 			nb::object view = func(nb::cast(evo.seq));
-			return std::make_pair(Evolver{nb::cast<Sequence>(view[0])}, nb::cast(view[1]));
+			return std::make_pair(SequenceEvolver{nb::cast<Sequence>(view[0])}, nb::cast(view[1]));
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
 	for(auto name: {"view"}) {
 		auto [ func, doc, sig ] = pyr_nb::inherit_docstring(
 			cls, name, evo, name, "Evolver version of", std::nullopt);
-		evo.def(name, [func=func](Evolver& evo, nb::args args) {
+		evo.def(name, [func=func](SequenceEvolver& evo, nb::args args) {
 			nb::object views = func(nb::cast(evo.seq), *args);
 			for(Py_ssize_t i = nb::len(views) - 1; i >= 0; i -= 2)
-				views[i] = nb::cast(Evolver{nb::cast<Sequence>(views[i])});
+				views[i] = nb::cast(SequenceEvolver{nb::cast<Sequence>(views[i])});
 			return views;
 		}, doc.c_str(), nb::sig(sig.c_str()));
 	}
 
-	evo.def("clear", [](Evolver& evo) {
+	evo.def("clear", [](SequenceEvolver& evo) {
 		evo.seq = Sequence();
 	}, R"(
 		Remove all items from the sequence
@@ -983,10 +991,8 @@ NB_MODULE(_psequence, mod) {
 		>>> _ = seq.clear()
 		>>> seq
 		psequence([]).evolver()
-	)", nb::sig("def clear(self)"));
+	)", nb::sig("def clear(self) -> None"));
 
-	evo.def("pop", []() { throw nb::next_overload(); },
-		nb::sig("def pop(self, index:int) -> T"));
 	evo.def("pop", [](nb::object evo, nb::object index) {
 		nb::object value = evo.attr("__getitem__")(index);
 		evo.attr("__delitem__")(index);
@@ -1007,17 +1013,23 @@ NB_MODULE(_psequence, mod) {
 		2
 		>>> seq
 		psequence([1, 3]).evolver()
-	)", nb::sig("def pop(self, index:slice) -> PSequenceEvolver[T]"));
+	)", nb::sig(
+		"@overload\n"
+		"def pop(self, index:slice) -> PSequenceEvolver[T]: ..."
+		" # pyright: ignore [reportIncompatibleMethodOverride]\n"
+		"@overload\n"
+		"def pop(self, index:int=-1) -> T"
+	));
 
 	abc.attr("MutableSequence").attr("register")(evo);
-	cls.attr("count") = abc.attr("MutableSequence").attr("count");
-	cls.attr("__contains__") = abc.attr("MutableSequence").attr("__contains__");
+	evo.attr("count") = abc.attr("MutableSequence").attr("count");
+	evo.attr("__contains__") = abc.attr("MutableSequence").attr("__contains__");
 
 	mod.def("psequence", []() { return Sequence(); },
 		nb::sig("def psequence() -> PSequence[typing.Any]"));
 	mod.def("psequence", [](const Sequence& seq) { return seq; },
 		nb::sig("def psequence(items: PSequence[T]) -> PSequence[T]"));
-	mod.def("psequence", [](const Evolver& evo) { return evo.seq; },
+	mod.def("psequence", [](const SequenceEvolver& evo) { return evo.seq; },
 		nb::sig("def psequence(items: PSequenceEvolver[T]) -> PSequence[T]"));
 	mod.def("psequence", [](const nb::object& xs) {
 		using Iter = pyr_nb::object_iterator<decltype(xs.begin())>;

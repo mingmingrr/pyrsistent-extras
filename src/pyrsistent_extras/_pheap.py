@@ -126,13 +126,13 @@ class PHeapView(Generic[K,V,T], Collection[T]):
 		_heap: PHeap[K,V]
 		_sorted: bool
 
-	def __new__(cls, _heap, _sorted):
+	def __new__(cls, _heap: PHeap[K,V], _sorted: bool):
 		self = super().__new__(cls)
 		self._heap = _heap
 		self._sorted = _sorted
 		return self
 
-	def __contains__(self, item):
+	def __contains__(self, item: object):
 		r'''
 		Check if the item is in the heap
 
@@ -166,17 +166,16 @@ class PHeapView(Generic[K,V,T], Collection[T]):
 		if self._heap._size == 0: return
 		yield self._heap._key, self._heap._value
 		forest = self._heap._forest
-		stack:list[Tree[K,V]] = []
+		stack: list[Tree[K,V]] = []
 		while forest is not None:
 			stack.append(forest._tree)
 			while stack:
 				item = stack.pop()
-				if isinstance(item, Tree):
-					yield item._key, item._value
-					if item._sibling is not None:
-						stack.append(item._sibling)
-					if item._child is not None:
-						stack.append(item._child)
+				yield item._key, item._value
+				if item._sibling is not None:
+					stack.append(item._sibling)
+				if item._child is not None:
+					stack.append(item._child)
 			forest = forest._next
 
 	def _iter_sorted(self) -> Iterator[Tuple[K,V]]:
@@ -385,7 +384,7 @@ class PHeap(Generic[K,V], Collection[K], Hashable):
 	def __bool__(self) -> bool:
 		return self._size != 0
 
-	def __contains__(self, key) -> bool:
+	def __contains__(self, key:object) -> bool:
 		return key in PHeapKeys(self, False)
 
 	def __repr__(self) -> str:
@@ -484,7 +483,7 @@ class PHeap(Generic[K,V], Collection[K], Hashable):
 		return cls(size, key, value, forest)
 
 	def _iter_sort_values(self) -> Iterator[Tuple[K,V]]:
-		for k, vs in itertools.groupby(self.items(), key=operator.itemgetter(0)):
+		for _, vs in itertools.groupby(self.items(), key=operator.itemgetter(0)):
 			yield from sorted(vs, key=operator.itemgetter(1))
 
 	def _iter_group_values(self) -> Iterator[Tuple[K,Iterator[Tuple[K,V]]]]:
@@ -739,7 +738,7 @@ def pmaxheap(items:PHeapLike[K,V]=PMaxHeap._empty) -> PMaxHeap[K,V]:
 	>>> pmaxheap([(1,'a'), (2,'b'), (3,'c')])
 	pmaxheap([(3, 'c'), (2, 'b'), (1, 'a')])
 	'''
-	return cast(PMaxHeap[K,V], PMaxHeap[K,V]._fromitems(items))
+	return PMaxHeap[K,V]._fromitems(items)
 
 @overload
 def pmaxheap_fromkeys(items:Iterable[K]) -> PMaxHeap[K,None]: ...
