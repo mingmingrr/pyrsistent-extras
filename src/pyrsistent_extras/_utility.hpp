@@ -7,17 +7,37 @@
 
 namespace pyrsistent {
 
-template<typename Container>
-inline size_t hash_combine(size_t seed, const Container& value) {
-	return std::hash<Container>{}(value) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+inline size_t hash_combine(size_t seed, const size_t& value) {
+	return seed ^ (value + 0x9e3779b9 + (seed << 6) + (seed >> 2));
 }
 
 template<typename Container>
 struct HashIterable {
 	size_t operator () (const Container& xs) {
 		size_t seed = 0x9e3779b9;
-		for(auto& x: xs) seed = pyrsistent::hash_combine(seed, x);
+		for(const auto& x: xs)
+			seed = pyrsistent::hash_combine(seed,
+				std::hash<std::decay_t<decltype(x)>>{}(x));
 		return seed;
+	}
+};
+
+template<typename A, typename B,
+	typename AEqual=std::equal_to<A>, typename BEqual=std::equal_to<B>>
+struct PairEqual {
+	using value_type = std::pair<A, B>;
+	size_t operator () (const value_type& x, const value_type& y) {
+		return AEqual{}(x.first, y.first) && BEqual{}(x.second, y.second);
+	}
+};
+
+template<typename A, typename B,
+	typename ALess=std::less<A>, typename BLess=std::less<B>>
+struct PairLess {
+	using value_type = std::pair<A, B>;
+	size_t operator () (const value_type& x, const value_type& y) {
+		return ALess{}(x.first, y.first)
+			|| (!ALess{}(y.first, x.first) && BLess{}(x.second, y.second));
 	}
 };
 
@@ -69,24 +89,20 @@ overloaded(Ts...) -> overloaded<Ts...>;
 // }
 
 template<typename Iterator>
-struct ShowIterator {
+struct SepByIterator {
 	Iterator left;
 	Iterator right;
-	std::string open;
-	std::string close;
 	std::string sep;
 
-	ShowIterator(const Iterator& left, const Iterator& right,
-		const std::string& open, const std::string& close, const std::string& sep)
-		: left(left), right(right), open(open), close(close), sep(sep) { }
+	SepByIterator(const Iterator& left, const Iterator& right, const std::string& sep)
+		: left(left), right(right), sep(sep) { }
 
-	friend std::ostream& operator <<(std::ostream& out, const ShowIterator& conf) {
+	friend std::ostream& operator <<(std::ostream& out, const SepByIterator& conf) {
+		if(conf.left == conf.right) return out;
 		Iterator iter(conf.left);
-		if(iter == conf.right) return out << conf.open << conf.close;
-		out << conf.open << *iter;
+		out << *iter;
 		while(++iter != conf.right)
 			out << conf.sep << *iter;
-		out << conf.close;
 		return out;
 	}
 };
@@ -107,15 +123,15 @@ constexpr bool equal_iterator(
 template<typename Iterator1, typename Iterator2, typename Compare=
 	std::less<typename std::iterator_traits<Iterator1>::value_type>>
 constexpr bool less_iterator(
-	Iterator1 xs, const Iterator1& xl,
-	Iterator2 ys, const Iterator2& yl
+	Iterator1 xs, const Iterator1& xr,
+	Iterator2 ys, const Iterator2& yr
 ) {
-	while((xs != xl) && (ys != yl)) {
+	while((xs != xr) && (ys != yr)) {
 		if(Compare{}(*xs, *ys)) return true;
 		if(Compare{}(*ys, *xs)) return false;
 		++xs; ++ys;
 	}
-	return ys != yl;
+	return ys != yr;
 }
 
 template<typename Value, typename Compare=std::less<Value>>

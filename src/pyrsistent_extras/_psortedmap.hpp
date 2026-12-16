@@ -8,6 +8,7 @@
 #include <sstream>
 #include <tuple>
 #include <cassert>
+#include <vector>
 
 #include "_plist.hpp"
 #include "_utility.hpp"
@@ -98,13 +99,25 @@ struct SortedMap {
 
 		static constexpr NodePtr insert(const NodePtr& node, const Key& key, const Value& value) {
 			if(!node) return Node::make(key, value);
-			if(key < node->key)
+			if(Compare{}(key, node->key))
 				return Node::balance(node->key, node->value,
 					Node::insert(node->left, key, value), node->right);
-			if(node->key < key)
+			if(Compare{}(node->key, key))
 				return Node::balance(node->key, node->value,
 					node->left, Node::insert(node->right, key, value));
 			return Node::make(key, value, node->size, node->left, node->right);
+		}
+
+		static constexpr NodePtr insertmin(const NodePtr& node, const Key& key, const Value& value) {
+			if(!node) return Node::make(key, value);
+			return Node::balance(node->key, node->value,
+				Node::insertmin(node->left, key, value), node->right);
+		}
+
+		static constexpr NodePtr insertmax(const NodePtr& node, const Key& key, const Value& value) {
+			if(!node) return Node::make(key, value);
+			return Node::balance(node->key, node->value,
+				node->left, Node::insertmax(node->right, key, value));
 		}
 
 		template<typename Func>
@@ -117,10 +130,10 @@ struct SortedMap {
 				auto value = func(key, std::nullopt);
 				return value ? Node::make(key, *value) : node;
 			}
-			if(key < node->key)
+			if(Compare{}(key, node->key))
 				return Node::balance(node->key, node->value,
 					Node::alter(node->left, key, func), node->right);
-			if(node->key < key)
+			if(Compare{}(node->key, key))
 				return Node::balance(node->key, node->value,
 					node->left, Node::alter(node->right, key, func));
 			auto value = func(key, node->value);
@@ -130,23 +143,23 @@ struct SortedMap {
 
 		static constexpr std::optional<Value> at(const NodePtr& node, const Key& key) {
 			if(!node) return std::nullopt;
-			if(key < node->key) return at(node->left, key);
-			if(node->key < key) return at(node->right, key);
+			if(Compare{}(key, node->key)) return at(node->left, key);
+			if(Compare{}(node->key, key)) return at(node->right, key);
 			return node->value;
 		}
 
 		constexpr std::tuple<Key, Value, NodePtr> viewmin() const {
 			if(!this->left) return std::make_tuple(this->key, this->value, this->right);
 			auto [key, value, rec] = this->left->viewmin();
-			return std::make_tuple(key, value, Node::make(this->key, this->value,
-				this->size - 1, rec, this->right));
+			return std::make_tuple(key, value,
+				Node::balance(this->key, this->value, rec, this->right));
 		}
 
 		constexpr std::tuple<Key, Value, NodePtr> viewmax() const {
 			if(!this->right) return std::make_tuple(this->key, this->value, this->left);
 			auto [key, value, rec] = this->right->viewmax();
-			return std::make_tuple(key, value, Node::make(this->key, this->value,
-				this->size - 1, this->left, rec));
+			return std::make_tuple(key, value,
+				Node::balance(this->key, this->value, this->left, rec));
 		}
 
 		static constexpr NodePtr glue(const NodePtr& left, const NodePtr& right) {
@@ -164,12 +177,12 @@ struct SortedMap {
 			const NodePtr& node, const Key& key
 		) {
 			if(!node) return std::make_pair(std::nullopt, node);
-			if(key < node->key) {
+			if(Compare{}(key, node->key)) {
 				auto [value, rec] = Node::pop(node->left, key);
 				return std::make_pair(value, Node::balance(
 					node->key, node->value, rec, node->right));
 			}
-			if(node->key < key) {
+			if(Compare{}(node->key, key)) {
 				auto [value, rec] = Node::pop(node->right, key);
 				return std::make_pair(value, Node::balance(
 					node->key, node->value, node->left, rec));
@@ -210,12 +223,12 @@ struct SortedMap {
 			const NodePtr& node, const Key& key
 		) {
 			if(!node) return std::make_tuple(node, std::nullopt, node);
-			if(key < node->key) {
+			if(Compare{}(key, node->key)) {
 				auto [left, value, right] = Node::split(node->left, key);
 				return std::make_tuple(left, value, Node::join(
 					node->key, node->value, right, node->right));
 			}
-			if(node->key < key) {
+			if(Compare{}(node->key, key)) {
 				auto [left, value, right] = Node::split(node->right, key);
 				return std::make_tuple(Node::join(
 					node->key, node->value, node->left, left), value, right);
@@ -229,12 +242,12 @@ struct SortedMap {
 			const std::optional<Key>& high
 		) {
 			if(!node) return std::make_pair(std::nullopt, node);
-			if(!low || *low < node->key) {
-				if(!high || node->key < high) {
+			if(!low || Compare{}(*low, node->key)) {
+				if(!high || Compare{}(node->key, *high)) {
 					if(!low) return std::make_pair(std::nullopt, node);
 					return std::make_pair(Node::at(node, *low), node);
 				} else return Node::trim(node->left, low, high);
-			} else if(node->key < low) return Node::trim(node->right, low, high);
+			} else if(Compare{}(node->key, *low)) return Node::trim(node->right, low, high);
 			else return std::make_pair(node->value, Node::trim(node->right, low, high).second);
 		}
 
@@ -294,6 +307,20 @@ struct SortedMap {
 			if(!value1) return Node::merge(left1, right1);
 			return Node::join(right->key, *value1, left1, right1);
 		}
+
+		template<typename Container>
+		static constexpr NodePtr from(
+			const Container& items,
+			size_t left,
+			size_t right
+		) {
+			if(left == right) return nullptr;
+			size_t mid = (left + right) / 2;
+			auto [key, value] = items[mid];
+			return Node::make(key, value, right - left,
+				Node::from(items, left, mid),
+				Node::from(items, mid + 1, right));
+		}
 	};
 
 	using value_type = std::pair<const Key, const Value>;
@@ -308,15 +335,34 @@ struct SortedMap {
 	SortedMap(const SortedMap&) = default;
 	SortedMap(NodePtr&& node) : node(std::move(node)) { }
 	SortedMap(std::initializer_list<std::pair<Key, Value>> xs)
-		: SortedMap(xs.begin(), xs.end()) { }
+		: SortedMap(xs.begin(), xs.end(),
+			[](const Key& k, const Value& x, const Value& y) { return y; }) { }
 
-	template<typename Iterator>
-	SortedMap(Iterator left, const Iterator& right) : node() {
-		while(left != right) {
-			auto [key, value] = *left;
-			this->node = Node::insert(this->node, key, value);
-			++left;
+	template<typename Iterator, typename Function>
+	SortedMap(
+		const Iterator& left,
+		const Iterator& right,
+		const Function& func
+	) : node() {
+		if(left == right) return;
+		auto items = std::vector<std::pair<Key, Value>>(left, right);
+		std::stable_sort(items.begin(), items.end(),
+			[](const auto& x, const auto& y) { return Compare{}(x.first, y.first); });
+		auto read = items.begin(), write = items.begin();
+		while(read != items.end()) {
+			auto gbegin = std::adjacent_find(read, items.end(),
+				[](const auto& x, const auto& y) { return !Compare{}(x.first, y.first); });
+			write = std::copy(read, gbegin, write);
+			if(gbegin == items.end()) break;
+			*write = *gbegin;
+			auto gend = std::find_if(gbegin + 1, items.end(),
+				[&](const auto& x) { return Compare{}(gbegin->first, x.first); });
+			for(++gbegin; gbegin != gend; ++gbegin)
+				write->second = func(write->first, write->second, gbegin->second);
+			++write;
+			read = gend;
 		}
+		this->node = Node::from(items, 0, std::distance(items.begin(), write));
 	}
 
 	// LCOV_EXCL_START
@@ -337,17 +383,60 @@ struct SortedMap {
 	constexpr bool empty() const
 		{ return !this->node; }
 
-	constexpr std::optional<Value> at(const Key& key) {
-		return Node::at(this->node, key);
+	constexpr std::optional<Value> at(const Key& key) const
+		{ return Node::at(this->node, key); }
+
+	constexpr std::pair<Key, Value> front() const {
+		if(!this->node) throw std::out_of_range("empty map");
+		auto node = this->node;
+		while(node->left) node = node->left;
+		return std::make_pair(node->key, node->value);
 	}
 
-	constexpr SortedMap insert(const Key& key, const Value& value) {
+	constexpr std::pair<Key, Value> back() const {
+		if(!this->node) throw std::out_of_range("empty map");
+		auto node = this->node;
+		while(node->right) node = node->right;
+		return std::make_pair(node->key, node->value);
+	}
+
+	constexpr SortedMap insert(const Key& key, const Value& value) const {
 		return SortedMap(Node::insert(this->node, key, value));
 	}
 
-	constexpr std::pair<std::optional<Value>, SortedMap> pop(const Key& key) {
+	constexpr std::pair<std::optional<Value>, SortedMap> pop(const Key& key) const {
 		auto [value, node] = Node::pop(this->node, key);
 		return std::make_pair(value, SortedMap(std::move(node)));
+	}
+
+	constexpr std::tuple<SortedMap, std::optional<Value>, SortedMap> view(const Key& key) const {
+		auto [left, value, right] = Node::split(this->node, key);
+		return std::make_tuple(SortedMap(std::move(left)),
+			value, SortedMap(std::move(right)));
+	}
+
+	constexpr std::pair<SortedMap, SortedMap> split(const Key& key) const {
+		auto [left, value, right] = Node::split(this->node, key);
+		if(value) right = Node::insertmin(right, key, *value);
+		return std::make_pair(SortedMap(std::move(left)), SortedMap(std::move(right)));
+	}
+
+	template<typename Func>
+	constexpr SortedMap unionwith(const SortedMap& that, const Func& func) const {
+		return SortedMap(Node::unionwith(this->node, that.node,
+			func, std::nullopt, std::nullopt));
+	}
+
+	template<typename Func>
+	constexpr NodePtr intersectwith(const SortedMap& that, const Func& func) const {
+		return SortedMap(Node::intersectionwith(this->node, that.node,
+			func, std::nullopt, std::nullopt));
+	}
+
+	template<typename Func>
+	constexpr NodePtr differencewith(const SortedMap& that, const Func& func) const {
+		return SortedMap(Node::differencewith(this->node, that.node,
+			func, std::nullopt, std::nullopt));
 	}
 
 	template<bool Reverse=false>
@@ -425,6 +514,33 @@ struct SortedMap {
 	constexpr reverse_iterator rend() const
 		{ return reverse_iterator(); }
 
+	template<typename Container, typename Equal=std::equal_to<std::pair<Key, Value>>>
+	constexpr bool operator ==(const Container& that) const {
+		return equal_iterator<decltype(this->begin()), decltype(that.begin()), Equal>
+			(this->begin(), this->end(), that.begin(), that.end());
+	}
+	template<typename Container, typename Equal=std::equal_to<std::pair<Key, Value>>>
+	constexpr bool operator !=(const Container& that) const
+		{ return !this->template operator == <Container, Equal>(that); }
+
+	template<typename Container, typename Less=std::less<std::pair<Key, Value>>>
+	constexpr bool operator <(const Container& that) const {
+		return less_iterator<decltype(this->begin()), decltype(that.begin()), Less>
+			(this->begin(), this->end(), that.begin(), that.end());
+	}
+	template<typename Container, typename Less=std::less<std::pair<Key, Value>>>
+	constexpr bool operator >=(const Container& that) const
+		{ return !this->template operator < <Container, Less>(that); }
+
+	template<typename Container, typename Less=std::less<std::pair<Key, Value>>>
+	constexpr bool operator >(const Container& that) const {
+		return less_iterator<decltype(that.begin()), decltype(this->begin()), Less>
+			(that.begin(), that.end(), this->begin(), this->end());
+	}
+	template<typename Container, typename Less=std::less<std::pair<Key, Value>>>
+	constexpr bool operator <=(const Container& that) const
+		{ return !this->template operator > <Container, Less>(that); }
+
 };
 
 }
@@ -434,3 +550,4 @@ struct std::hash<pyrsistent::SortedMap<Key, Value, Allocator>>
 	: public pyrsistent::HashIterable<pyrsistent::SortedMap<Key, Value, Allocator>> { };
 
 template struct pyrsistent::SortedMap<int, int>;
+
