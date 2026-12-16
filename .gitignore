@@ -9,3 +9,4 @@ __pycache__
 /benchmark
 /dist
 /coveralls.json
+src/pyrsistent_extras/*.pyi
